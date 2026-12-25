@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>San Francisco in ASCII</title>
+<style>
+@font-face { font-family: "Geist Mono"; src: url(fonts/GeistMono-Regular.woff2); font-display: swap }
+*, ::before, ::after { box-sizing: border-box; margin: 0 }
+:root { color-scheme: dark }
+body { background: #0a0909; overflow-x: clip }
+.hero { position: relative; height: 100svh; min-height: 560px; overflow: clip }
+.sheet { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; mix-blend-mode: screen; opacity: .9; mask-image: linear-gradient(transparent, #000 20%, #000 88%, transparent) }
+.sky { position: absolute; left: 0; width: 100%; pointer-events: none }
+.next { position: relative; min-height: 100svh }
+/* The waterfront: it carries the city into the next section. */
+.water { position: absolute; top: 0; left: 0; width: 100%; height: clamp(180px, 38svh, 420px); pointer-events: none }
+</style>
+</head><body>
+<main class="hero"><canvas class="sheet" aria-hidden="true"></canvas><canvas class="sheet circuit" aria-hidden="true"></canvas>
+<div class="sky" role="img" aria-label="San Francisco skyline"></div>
+</main>
+<section class="next" aria-hidden="true"><canvas class="water"></canvas></section>
+<script src="inverse-data-2x.js"></script>
+<script src="skyline.js"></script>
+<script src="circuit.js"></script>
+<script src="water.js"></script>
+<script>
+const $ = s => document.querySelector(s), sky = $('.sky'), hero = $('.hero'), wires = $('.circuit');
+const circuit = Circuit.mount(wires);
+// Phones and portrait tablets get their own, narrower composition.
+const portrait = matchMedia('(max-width: 760px), (max-aspect-ratio: 9/10)');
+portrait.addEventListener('change', () => location.reload());
+const art = portrait.matches ? INVERSE.narrow : INVERSE.wide, K = art.scale;
+
+// Stand the city on the bottom of the hero. If a roof would leave the top, draw the city smaller,
+// and if that is not enough, sink it until everything fits.
+function place(heights, rows) {
+  const w = sky.clientWidth, floor = hero.clientHeight, W = heights.length;
+  const [from, to] = portrait.matches ? [96, 132] : [220, 300];
+  let best;
+  for (let n = from * K; n <= to * K; n += 2 * K) {
+    const cw = w / n, a = art.mid - n / 2, air = 3 * K * cw;
+    let sink = 0;
+    for (let c = 0; c < n; c++) sink = Math.max(sink, air - (floor - heights[(a + c + W) % W] * cw * 2));
+    if (!best || sink < best.sink - 1) best = { n, a, sink, cw };
+    if (sink <= 2 * K * cw) break;              // a row or two off the street is not missed
+  }
+  sky.style.top = floor + best.sink - rows * best.cw * 2 + 'px';
+  return [best.a, best.a + best.n];
+}
+const city = Skyline.mount({
+  art, host: sky, sheet: $('.sheet'), ink: .8, depth: true, slack: portrait.matches ? 120 : 0, cols: place,
+  // The circuit shares the grid's origin (the city's bottom left) and its major spacing (20 character widths).
+  onLayout: g => {
+    const at = wires.getBoundingClientRect(), box = sky.getBoundingClientRect();
+    circuit.layout({ x0: box.left - at.left, y0: box.bottom - at.top, step: 20 * K * (g.x(1) - g.x(0)) });
+  }
+});
+city.ready.then(() => {
+  Skyline.calm ? city.still() : city.play();
+  Water.mount({ canvas: $('.water'), city: sky });
+});
+</script>
+</body></html>
